@@ -1,0 +1,16 @@
+# Override for hosts that must never build images (e.g. a small Dokploy VM that
+# runs out of memory during `next build`). Use it as a second `-f` file:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prebuilt.yml up -d
+#
+# It removes the `build:` section from app and setup, so Compose can only pull
+# the images built by .github/workflows/build-images.yml and fails fast if it
+# cannot, instead of compiling on the host. Needs HACKERAI_IMAGE_TAG (e.g.
+# `latest`) so the image name resolves to a tag that exists in the registry.
+services:
+  app:
+    build: !reset null
+    pull_policy: always
+  setup:
+    build: !reset null
+    pull_policy: always
