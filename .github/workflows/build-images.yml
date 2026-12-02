@@ -46,7 +46,11 @@ env:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # The Dokploy host is arm64 (Oracle Ampere): build natively on GitHub's free
+    # arm64 runner (no QEMU emulation, which would make `next build` very slow).
+    # An amd64 image would fail to pull there with "no matching manifest for
+    # linux/arm64/v8". amd64 installs fall back to building on the host.
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
