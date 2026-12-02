@@ -171,6 +171,9 @@ async function setupConvex({ bucket, region, credentials, appOrigin }) {
     // (placeholders come from the compose file).
     WORKOS_API_KEY: env("WORKOS_API_KEY"),
     WORKOS_CLIENT_ID: env("WORKOS_CLIENT_ID"),
+    // Remote Control relay: Convex signs the tokens and returns this URL.
+    CENTRIFUGO_TOKEN_SECRET: env("CENTRIFUGO_TOKEN_SECRET"),
+    CENTRIFUGO_WS_URL: env("CENTRIFUGO_WS_URL"),
   };
   for (const [name, value] of Object.entries(variables)) {
     if (value === "") continue;

@@ -6,6 +6,7 @@ main_domain = "${domain}"
 convex_domain = "${domain}"
 s3_domain = "${domain}"
 trigger_domain = "${domain}"
+centrifugo_domain = "${domain}"
 postgres_password = "${password:32}"
 convex_service_role_key = "${password:48}"
 account_identity_hmac_secret = "${base64:32}"
@@ -14,6 +15,8 @@ convex_instance_secret = "${hash:64}"
 garage_rpc_secret = "${hash:64}"
 garage_admin_token = "${password:48}"
 s3_secret_seed = "${password:48}"
+centrifugo_token_secret = "${password:48}"
+centrifugo_api_key = "${password:48}"
 trigger_postgres_password = "${password:32}"
 trigger_clickhouse_password = "${password:32}"
 trigger_object_store_secret = "${password:32}"
@@ -48,6 +51,11 @@ port = 3900
 host = "${s3_domain}"
 
 [[config.domains]]
+serviceName = "centrifugo"
+port = 8000
+host = "${centrifugo_domain}"
+
+[[config.domains]]
 serviceName = "trigger-webapp"
 port = 3000
 host = "${trigger_domain}"
@@ -64,6 +72,9 @@ ACCOUNT_IDENTITY_HMAC_SECRET = "${account_identity_hmac_secret}"
 GARAGE_RPC_SECRET = "${garage_rpc_secret}"
 GARAGE_ADMIN_TOKEN = "${garage_admin_token}"
 S3_SECRET_SEED = "${s3_secret_seed}"
+CENTRIFUGO_TOKEN_SECRET = "${centrifugo_token_secret}"
+CENTRIFUGO_API_KEY = "${centrifugo_api_key}"
+CENTRIFUGO_WS_URL = "wss://${centrifugo_domain}/connection/websocket"
 AUTH_ALLOW_SIGNUPS = true
 SELFHOST_ENTITLEMENTS = "ultra-plan"
 # The remote Ollama URL and key are intentionally the only manual inputs.
