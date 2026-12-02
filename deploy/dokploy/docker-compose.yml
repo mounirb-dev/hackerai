@@ -14,6 +14,12 @@
 # (browsers hold a WebSocket to it) and the S3 endpoint (presigned URLs).
 services:
   app:
+    # With HACKERAI_IMAGE_TAG=latest (set by the build-images workflow) this
+    # pulls the image built on GitHub; the default `local` tag does not exist
+    # in the registry, so Compose falls back to building it on this host.
+    # Also set HACKERAI_PULL_POLICY=always so a new `latest` is re-pulled.
+    image: ${HACKERAI_IMAGE_REPO:-ghcr.io/mounirb-dev}/hackerai-app:${HACKERAI_IMAGE_TAG:-local}
+    pull_policy: ${HACKERAI_PULL_POLICY:-missing}
     build:
       context: ${HACKERAI_BUILD_CONTEXT:-../..}
       dockerfile: Dockerfile
@@ -218,6 +224,8 @@ services:
 
   # One-shot. Re-runs on every deploy so new Convex functions are pushed.
   setup:
+    image: ${HACKERAI_IMAGE_REPO:-ghcr.io/mounirb-dev}/hackerai-setup:${HACKERAI_IMAGE_TAG:-local}
+    pull_policy: ${HACKERAI_PULL_POLICY:-missing}
     build:
       context: ${HACKERAI_BUILD_CONTEXT:-../..}
       dockerfile: Dockerfile
