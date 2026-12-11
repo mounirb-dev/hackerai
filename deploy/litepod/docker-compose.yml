@@ -1,8 +1,8 @@
-# HackerAI on Litepod (compose written like a Litepod catalog template).
-# Generated from deploy/dokploy/docker-compose.yml by deploy/litepod/convert.py.
-# Differences vs Dokploy: no host docker.sock (sandboxes + Trigger runners run in a
-# privileged docker-in-docker service named `docker-proxy`), single default network,
-# images pulled from ghcr.io (built by .github/workflows/build-images.yml), configs inlined.
+# HackerAI on Litepod. Adapted from deploy/dokploy/docker-compose.yml (maintained by hand).
+# Differences: service `app` is `web` (name reserved by Litepod); no host docker.sock and no
+# privileged mode (Litepod refuses both), so sandboxes and Trigger runners run in a rootless
+# Podman service named `docker-proxy` that exposes the Docker-compatible API; single default
+# network; images pulled from ghcr.io (built by .github/workflows/build-images.yml); configs inlined.
 services:
   web:
     image: ${HACKERAI_IMAGE_REPO:-ghcr.io/mounirb-dev}/hackerai-app:${HACKERAI_IMAGE_TAG:-latest}
@@ -42,182 +42,33 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      docker-proxy:
-        condition: service_healthy
-      trigger-bootstrap:
-        condition: service_completed_successfully
-      trigger-cli-token:
-        condition: service_completed_successfully
-    volumes:
-    - trigger-credentials:/run/trigger:ro
-    expose:
-    - '3000'
-  trigger-bootstrap:
-    image: postgres:14-alpine
-    restart: 'no'
-    environment:
-      PGHOST: trigger-postgres
-      PGPORT: '5432'
-      PGUSER: postgres
-      PGDATABASE: main
-      PGPASSWORD: ${TRIGGER_POSTGRES_PASSWORD}
-      TRIGGER_PROJECT_ID: ${TRIGGER_PROJECT_ID:-}
-      TRIGGER_SECRET_KEY: ${TRIGGER_SECRET_KEY:-}
-      TRIGGER_BOOTSTRAP_EMAIL: ${TRIGGER_BOOTSTRAP_EMAIL:-admin@hackerai.local}
-      TRIGGER_BOOTSTRAP_PROJECT_NAME: ${TRIGGER_BOOTSTRAP_PROJECT_NAME:-HackerAI Agent}
-      TRIGGER_BOOTSTRAP_ENV: ${TRIGGER_BOOTSTRAP_ENV:-PRODUCTION}
-      TRIGGER_CREDENTIALS_FILE: /run/trigger/credentials.env
-    volumes:
-    - trigger-credentials:/run/trigger
-    configs:
-    - source: trigger-bootstrap-script
-      target: /usr/local/bin/trigger-bootstrap.sh
-      mode: 0555
-    entrypoint:
-    - /bin/sh
-    - /usr/local/bin/trigger-bootstrap.sh
-    depends_on:
-      trigger-webapp:
-        condition: service_healthy
-  postgres:
-    image: postgres:17-alpine
-    restart: unless-stopped
-    command:
-    - postgres
-    - -c
-    - shared_buffers=192MB
-    - -c
-    - max_connections=200
-    environment:
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    configs:
-    - source: postgres-init
-      target: /docker-entrypoint-initdb.d/10-databases.sql
-    volumes:
-    - postgres-data:/var/lib/postgresql/data
-    healthcheck:
-      test:
-      - CMD-SHELL
-      - pg_isready -U postgres -h 127.0.0.1
-      interval: 5s
-      timeout: 3s
-      retries: 20
-  convex:
-    image: ghcr.io/convex/convex-backend:latest
-    restart: unless-stopped
-    stop_grace_period: 10s
-    stop_signal: SIGINT
-    entrypoint:
-    - /bin/bash
-    - -c
-    - ./generate_admin_key.sh > /keys/admin_key && exec ./run_backend.sh
-    environment:
-      INSTANCE_NAME: convex-self-hosted
-      INSTANCE_SECRET: ${CONVEX_INSTANCE_SECRET}
-      CONVEX_CLOUD_ORIGIN: ${NEXT_PUBLIC_CONVEX_URL}
-      CONVEX_SITE_ORIGIN: ${CONVEX_SITE_URL:-http://convex:3211}
-      POSTGRES_URL: postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432
-      DO_NOT_REQUIRE_SSL: '1'
-      DISABLE_BEACON: '1'
-      DISABLE_METRICS_ENDPOINT: 'true'
-      REDACT_LOGS_TO_CLIENT: '1'
-      APPLICATION_MAX_CONCURRENT_NODE_ACTIONS: ${CONVEX_MAX_CONCURRENT_NODE_ACTIONS:-4}
-      APPLICATION_MAX_CONCURRENT_V8_ACTIONS: ${CONVEX_MAX_CONCURRENT_V8_ACTIONS:-8}
-    volumes:
-    - convex-data:/convex/data
-    - convex-keys:/keys
-    depends_on:
-      postgres:
-        condition: service_healthy
-    healthcheck:
-      test:
-      - CMD
-      - curl
-      - -f
-      - http://localhost:3210/version
-      interval: 5s
-      start_period: 10s
-      retries: 30
-    expose:
-    - '3210'
-  garage:
-    image: dxflrs/garage:v1.1.0
-    restart: unless-stopped
-    environment:
-      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET}
-      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN}
-    configs:
-    - source: garage-config
-      target: /etc/garage.toml
-    volumes:
-    - garage-meta:/var/lib/garage/meta
-    - garage-data:/var/lib/garage/data
-    expose:
-    - '3900'
-  centrifugo:
-    image: centrifugo/centrifugo:v6
-    restart: unless-stopped
-    command:
-    - centrifugo
-    environment:
-      CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY: ${CENTRIFUGO_TOKEN_SECRET}
-      CENTRIFUGO_HTTP_API_KEY: ${CENTRIFUGO_API_KEY}
-      CENTRIFUGO_CLIENT_ALLOWED_ORIGINS: ${NEXT_PUBLIC_BASE_URL}
-      CENTRIFUGO_CHANNEL_NAMESPACES: '[{"name":"sandbox","allow_user_limited_channels":true,"allow_subscribe_for_client":true,"allow_publish_for_subscriber":true,"allow_presence_for_subscriber":true,"allow_history_for_subscriber":true,"presence":true,"history_size":200,"history_ttl":"300s","force_recovery":true}]'
-    expose:
-    - '8000'
-  setup:
-    image: ${HACKERAI_IMAGE_REPO:-ghcr.io/mounirb-dev}/hackerai-setup:${HACKERAI_IMAGE_TAG:-latest}
-    pull_policy: ${HACKERAI_PULL_POLICY:-always}
-    restart: 'no'
-    command:
-    - node
-    - deploy/dokploy/setup.mjs
-    environment:
-      NEXT_PUBLIC_BASE_URL: ${NEXT_PUBLIC_BASE_URL}
-      CONVEX_SERVICE_ROLE_KEY: ${CONVEX_SERVICE_ROLE_KEY}
-      AUTH_DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/hackerai_auth
-      AUTH_JWKS_URL: ${AUTH_JWKS_URL:-http://web:3000/.well-known/jwks.json}
-      AWS_S3_ENDPOINT: ${AWS_S3_ENDPOINT}
-      AWS_S3_BUCKET_NAME: ${AWS_S3_BUCKET_NAME:-hackerai}
-      AWS_S3_REGION: us-east-1
-      S3_SECRET_SEED: ${S3_SECRET_SEED}
-      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN}
-      WORKOS_API_KEY: selfhost
-      WORKOS_CLIENT_ID: selfhost
-      CENTRIFUGO_TOKEN_SECRET: ${CENTRIFUGO_TOKEN_SECRET}
-      CENTRIFUGO_WS_URL: ${CENTRIFUGO_WS_URL}
-    volumes:
-    - convex-keys:/keys:ro
-    depends_on:
-      convex:
-        condition: service_healthy
-      garage:
-        condition: service_started
+      # Podman (Litepod runs on Podman) serving the Docker-compatible API on 2375,
+  # rootless inside this container: no host socket, no privileged mode.
+  # Sandboxes and Trigger runners run in here, isolated from the Litepod host.
   docker-proxy:
-    image: docker:27-dind
+    image: quay.io/podman/stable:latest
     restart: unless-stopped
-    privileged: true
-    environment:
-      DOCKER_TLS_CERTDIR: ''
+    user: podman
     command:
-    - dockerd
-    - --host=tcp://0.0.0.0:2375
-    - --host=unix:///var/run/docker.sock
-    - --storage-driver=overlay2
+    - podman
+    - system
+    - service
+    - --time=0
+    - tcp://0.0.0.0:2375
+    environment:
+      # vfs works without /dev/fuse or kernel overlay support (slower, more disk).
+      STORAGE_DRIVER: ${PODMAN_STORAGE_DRIVER:-vfs}
     volumes:
-    - dind-data:/var/lib/docker
+    - podman-data:/home/podman/.local/share/containers
     healthcheck:
       test:
       - CMD
-      - docker
-      - -H
-      - tcp://127.0.0.1:2375
+      - podman
       - info
-      interval: 5s
-      timeout: 5s
+      interval: 10s
+      timeout: 20s
       retries: 30
-      start_period: 10s
+      start_period: 20s
   sandbox-image:
     image: docker:cli
     restart: 'no'
@@ -808,4 +659,4 @@ volumes:
   trigger-s2-config: null
   trigger-s2-data: null
   trigger-registry-data: null
-  dind-data: null
+  podman-data: null

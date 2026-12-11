@@ -1,17 +1,17 @@
 # Deploy HackerAI on Litepod
 
-Same stack as `deploy/dokploy`, adapted for Litepod (`docker-compose.yml` is generated from the
-Dokploy one by `convert.py`; `env.template` replaces `template.toml`).
+Same stack as `deploy/dokploy`, adapted for Litepod (`docker-compose.yml` mirrors the Dokploy one;
+`env.template` replaces `template.toml`).
 
 What changes vs Dokploy:
 
 - **No host `docker.sock`.** Litepod only accepts named volumes, so `docker-proxy` and
-  `trigger-docker-proxy` are replaced by one privileged `docker:27-dind` service called `docker-proxy`.
+  `trigger-docker-proxy` are replaced by one privileged `quay.io/podman/stable` service called `docker-proxy`.
   Per-user sandboxes and Trigger task runners run inside it, isolated from the Litepod host.
   Never expose port 2375.
 - Images are pulled from `ghcr.io/mounirb-dev/hackerai-{app,setup}:latest` (built by the
   `build-images` workflow, arm64). Make both packages public or add registry credentials in Litepod.
-- One default network; Trigger runners use the dind host network to resolve compose service names.
+- One default network; Trigger runners use the nested Podman host network to resolve compose service names.
 - Bundled Ollama removed: set `OLLAMA_BASE_URL` / `OLLAMA_API_KEY` to a remote Ollama.
 
 ## Deploy
