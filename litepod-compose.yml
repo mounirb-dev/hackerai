@@ -14,7 +14,7 @@ services:
       CONVEX_INTERNAL_URL: ${CONVEX_INTERNAL_URL:-http://convex:3210}
       CONVEX_SERVICE_ROLE_KEY: ${CONVEX_SERVICE_ROLE_KEY}
       ACCOUNT_IDENTITY_HMAC_SECRET: ${ACCOUNT_IDENTITY_HMAC_SECRET}
-      AUTH_DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/hackerai_auth
+      AUTH_DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@pgmain:5432/hackerai_auth
       AUTH_ISSUER: ${NEXT_PUBLIC_BASE_URL}
       AUTH_ALLOW_SIGNUPS: ${AUTH_ALLOW_SIGNUPS:-true}
       SELFHOST_ENTITLEMENTS: ${SELFHOST_ENTITLEMENTS:-ultra-plan}
@@ -40,7 +40,7 @@ services:
       CENTRIFUGO_TOKEN_SECRET: ${CENTRIFUGO_TOKEN_SECRET}
       CENTRIFUGO_WS_URL: ${CENTRIFUGO_WS_URL}
     depends_on:
-      postgres:
+      pgmain:
         condition: service_healthy
       # Podman (Litepod runs on Podman) serving the Docker-compatible API on 2375,
   # rootless inside this container: no host socket, no privileged mode.
