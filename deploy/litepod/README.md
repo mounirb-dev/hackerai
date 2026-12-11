@@ -6,7 +6,7 @@ Same stack as `deploy/dokploy`, adapted for Litepod (`docker-compose.yml` mirror
 What changes vs Dokploy:
 
 - **No host `docker.sock`.** Litepod only accepts named volumes, so `docker-proxy` and
-  `trigger-docker-proxy` are replaced by one privileged `quay.io/podman/stable` service called `docker-proxy`.
+  `trigger-docker-proxy` are replaced by one rootless `quay.io/podman/stable` service called `docker-proxy`.
   Per-user sandboxes and Trigger task runners run inside it, isolated from the Litepod host.
   Never expose port 2375.
 - Images are pulled from `ghcr.io/mounirb-dev/hackerai-{app,setup}:latest` (built by the

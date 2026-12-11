@@ -5,8 +5,8 @@
 # network; images pulled from ghcr.io (built by .github/workflows/build-images.yml); configs inlined.
 services:
   web:
-    image: ${HACKERAI_IMAGE_REPO:-ghcr.io/mounirb-dev}/hackerai-app:${HACKERAI_IMAGE_TAG:-latest}
-    pull_policy: ${HACKERAI_PULL_POLICY:-always}
+    image: ghcr.io/mounirb-dev/hackerai-app:latest
+    pull_policy: always
     restart: unless-stopped
     environment:
       NEXT_PUBLIC_BASE_URL: ${NEXT_PUBLIC_BASE_URL}
@@ -91,7 +91,7 @@ services:
       git clone --depth 1 --branch "$$SANDBOX_GIT_REF" "$$SANDBOX_GIT_URL" /tmp/sandbox-src
       docker build -t "$$DOCKER_SANDBOX_IMAGE" -f /tmp/sandbox-src/docker/Dockerfile /tmp/sandbox-src/docker
   trigger-webapp:
-    image: ghcr.io/triggerdotdev/trigger.dev:${TRIGGER_IMAGE_TAG:-latest}
+    image: ghcr.io/triggerdotdev/trigger.dev:latest
     restart: unless-stopped
     depends_on:
       trigger-postgres:
@@ -164,7 +164,7 @@ services:
       RUN_REPLICATION_LOG_LEVEL: info
       INTERNAL_OTEL_TRACE_LOGGING_ENABLED: '0'
   trigger-cli-token:
-    image: ghcr.io/triggerdotdev/trigger.dev:${TRIGGER_IMAGE_TAG:-latest}
+    image: ghcr.io/triggerdotdev/trigger.dev:latest
     restart: 'no'
     user: root
     environment:
@@ -192,7 +192,7 @@ services:
       trigger-redis:
         condition: service_healthy
   trigger-supervisor:
-    image: ghcr.io/triggerdotdev/supervisor:${TRIGGER_IMAGE_TAG:-latest}
+    image: ghcr.io/triggerdotdev/supervisor:latest
     restart: unless-stopped
     depends_on:
       docker-proxy:
