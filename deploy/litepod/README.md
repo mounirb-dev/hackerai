@@ -1,6 +1,6 @@
 # Deploy HackerAI on Litepod
 
-Same stack as `deploy/dokploy`, adapted for Litepod (`docker-compose.yml` mirrors the Dokploy one;
+Same stack as `deploy/dokploy`, adapted for Litepod (`litepod-compose.yml` at the repo root mirrors the Dokploy compose;
 `env.template` replaces `template.toml`).
 
 What changes vs Dokploy:
@@ -17,7 +17,7 @@ What changes vs Dokploy:
 ## Deploy
 
 1. Create the five hostnames in `env.template` (all pointing at the Litepod host).
-2. Litepod `deploy_compose`: `compose` = `docker-compose.yml`, `env` = `env.template`,
+2. Litepod `deploy_compose` (the git+compose mode of Litepod resolves nested paths wrongly, hence the root file; service names `app` is reserved, so it is `web`): `compose` = `litepod-compose.yml`, `env` = `env.template`,
    `port` = 3000, `host` = the app hostname. Then add the other domains:
    `convex:3210`, `garage:3900`, `centrifugo:8000`, `trigger-webapp:3000`.
 3. Wait for `setup` and `sandbox-image` to exit 0, open the app, sign up at `/auth/sign-up`, then set
