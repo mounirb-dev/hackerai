@@ -446,8 +446,8 @@ services:
       CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
     volumes:
     - trigger-clickhouse-data:/var/lib/clickhouse
-    - cfg-ch-config:/etc/clickhouse-server/config.d:ro
-    - cfg-ch-users:/etc/clickhouse-server/users.d:ro
+    - cfg-ch-config:/etc/clickhouse-server/config.d
+    - cfg-ch-users:/etc/clickhouse-server/users.d
     healthcheck:
       test:
       - CMD-SHELL
