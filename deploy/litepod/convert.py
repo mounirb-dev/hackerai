@@ -3,6 +3,9 @@ root = pathlib.Path("deploy/dokploy")
 doc = yaml.safe_load((root/"docker-compose.yml").read_text(encoding="utf-8"))
 S = doc["services"]
 
+# Litepod reserves the service name `app`
+S["web"] = S.pop("app")
+S = {("web" if k=="web" else k): v for k, v in S.items()}
 # drop what Litepod cannot/should not run
 for k in ["ollama", "ollama-pull", "trigger-docker-proxy"]:
     S.pop(k, None)
@@ -21,7 +24,7 @@ S["docker-proxy"] = {
 doc["volumes"]["dind-data"] = None
 
 # no build on host: pull images built by GitHub Actions
-for n in ["app", "setup"]:
+for n in ["web", "setup"]:
     S[n].pop("build", None)
     S[n]["image"] = S[n]["image"].replace(":-local}", ":-latest}")
     S[n]["pull_policy"] = "${HACKERAI_PULL_POLICY:-always}"
@@ -38,7 +41,7 @@ sup["environment"]["DOCKER_HOST"] = "tcp://docker-proxy:2375"
 sup["environment"]["DOCKER_RUNNER_NETWORKS"] = "host"
 sup["depends_on"] = {"docker-proxy": {"condition": "service_healthy"}, "trigger-webapp": {"condition": "service_healthy"}}
 S["docker-proxy"]  # keep
-S["app"]["depends_on"]["docker-proxy"] = {"condition": "service_healthy"}
+S["web"]["depends_on"]["docker-proxy"] = {"condition": "service_healthy"}
 S["sandbox-image"]["depends_on"]["docker-proxy"] = {"condition": "service_healthy"}
 
 # configs: inline file contents (escape $ for compose)

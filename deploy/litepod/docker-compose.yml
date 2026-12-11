@@ -4,7 +4,7 @@
 # privileged docker-in-docker service named `docker-proxy`), single default network,
 # images pulled from ghcr.io (built by .github/workflows/build-images.yml), configs inlined.
 services:
-  app:
+  web:
     image: ${HACKERAI_IMAGE_REPO:-ghcr.io/mounirb-dev}/hackerai-app:${HACKERAI_IMAGE_TAG:-latest}
     pull_policy: ${HACKERAI_PULL_POLICY:-always}
     restart: unless-stopped
@@ -177,7 +177,7 @@ services:
       NEXT_PUBLIC_BASE_URL: ${NEXT_PUBLIC_BASE_URL}
       CONVEX_SERVICE_ROLE_KEY: ${CONVEX_SERVICE_ROLE_KEY}
       AUTH_DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/hackerai_auth
-      AUTH_JWKS_URL: ${AUTH_JWKS_URL:-http://app:3000/.well-known/jwks.json}
+      AUTH_JWKS_URL: ${AUTH_JWKS_URL:-http://web:3000/.well-known/jwks.json}
       AWS_S3_ENDPOINT: ${AWS_S3_ENDPOINT}
       AWS_S3_BUCKET_NAME: ${AWS_S3_BUCKET_NAME:-hackerai}
       AWS_S3_REGION: us-east-1
