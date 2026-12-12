@@ -1,10 +1,10 @@
-# HackerAI on Litepod: working core stack (web, Postgres, Convex, Garage, Centrifugo, Redis).
-# No Trigger.dev nor sandbox. Litepod pitfalls: see deploy/litepod/README.md.
+# HackerAI on Litepod: web, Postgres, Convex, Garage, Centrifugo, Redis, Trigger.dev (worker in dev mode).
+# Sandboxes run on a rootless Docker on the host: deploy/litepod/sandbox-docker-host.sh. See deploy/litepod/README.md.
 services:
   web:
     image: ghcr.io/mounirb-dev/hackerai-app:latest
     restart: unless-stopped
-    environment:
+    environment: &appenv
       NEXT_PUBLIC_BASE_URL: ${NEXT_PUBLIC_BASE_URL}
       NEXT_PUBLIC_CONVEX_URL: ${NEXT_PUBLIC_CONVEX_URL}
       CONVEX_INTERNAL_URL: http://convex:3210
@@ -24,15 +24,37 @@ services:
       UPSTASH_REDIS_REST_TOKEN: ${REDIS_REST_TOKEN}
       CENTRIFUGO_TOKEN_SECRET: ${CENTRIFUGO_TOKEN_SECRET}
       CENTRIFUGO_WS_URL: ${CENTRIFUGO_WS_URL}
+      AWS_S3_ENDPOINT: ${AWS_S3_ENDPOINT}
+      TRIGGER_API_URL: http://trigger-webapp:3000
+      TRIGGER_INTERNAL_URL: http://trigger-webapp:3000
+      TRIGGER_PROJECT_ID: ${TRIGGER_PROJECT_ID}
+      TRIGGER_SECRET_KEY: ${TRIGGER_SECRET_KEY}
+      TRIGGER_ACCESS_TOKEN: ${TRIGGER_CLI_TOKEN}
+      DOCKER_HOST: tcp://10.89.4.1:2375
+      DOCKER_SANDBOX_IMAGE: hackerai/sandbox:latest
+      SANDBOX_MEMORY_MB: '2048'
+      SANDBOX_CPUS: '1'
+      SANDBOX_IDLE_TIMEOUT_SECONDS: '900'
     expose:
     - '3000'
+  trigger-worker:
+    image: ghcr.io/mounirb-dev/hackerai-setup:latest
+    restart: unless-stopped
+    command:
+    - /bin/sh
+    - -c
+    - cd /app && exec node_modules/.bin/trigger dev --api-url http://trigger-webapp:3000 --skip-update-check
+    environment: *appenv
+    mem_limit: 3g
   cfg-init:
-    image: busybox:1.37
+    image: ghcr.io/mounirb-dev/hackerai-setup:latest
+    user: '0'
     entrypoint:
     - /bin/sh
     - -c
     - |
       set -eu
+      cp /app/deploy/dokploy/trigger-bootstrap.sh /app/deploy/dokploy/trigger-cli-token.js /cfg-scripts/
       cat > /cfg-garage/garage.toml <<'CFG_EOF'
       metadata_dir = "/var/lib/garage/meta"
       data_dir = "/var/lib/garage/data"
@@ -49,8 +71,23 @@ services:
       [admin]
       api_bind_addr = "[::]:3903"
       CFG_EOF
+      cat > /cfg-ch-config/listen.xml <<'CFG_EOF'
+      <clickhouse>
+        <listen_host>0.0.0.0</listen_host>
+        <listen_try>1</listen_try>
+        <logger><level>warning</level></logger>
+        <mark_cache_size>524288000</mark_cache_size>
+        <metric_log remove="1"/>
+        <asynchronous_metric_log remove="1"/>
+        <trace_log remove="1"/>
+      </clickhouse>
+      CFG_EOF
+      printf '%s' '{"basins":[{"name":"trigger-realtime","config":{"create_stream_on_append":true,"create_stream_on_read":true}}]}' > /cfg-s2/s2-spec.json
     volumes:
     - cfg-garage:/cfg-garage
+    - cfg-scripts:/cfg-scripts
+    - cfg-ch-config:/cfg-ch-config
+    - cfg-s2:/cfg-s2
   pgmain:
     image: postgres:17-alpine
     restart: unless-stopped
@@ -150,6 +187,143 @@ services:
       SRH_MODE: env
       SRH_TOKEN: ${REDIS_REST_TOKEN}
       SRH_CONNECTION_STRING: redis://cache:6379/5
+  trigger-webapp:
+    image: ghcr.io/triggerdotdev/trigger.dev:latest
+    restart: unless-stopped
+    user: root
+    command: sh -c "chown -R node:node /home/node/shared && exec ./scripts/entrypoint.sh"
+    volumes:
+    - trigger-shared:/home/node/shared
+    environment:
+      APP_ORIGIN: http://trigger-webapp:3000
+      LOGIN_ORIGIN: http://trigger-webapp:3000
+      API_ORIGIN: http://trigger-webapp:3000
+      DEPLOY_REGISTRY_HOST: localhost:5000
+      DEPLOY_REGISTRY_NAMESPACE: trigger
+      V4_DEPLOY_REGISTRY_HOST: localhost:5000
+      ELECTRIC_ORIGIN: http://trigger-electric:3000
+      WHITELISTED_EMAILS: admin@hackerai.local
+      REALTIME_STREAMS_DEFAULT_VERSION: v2
+      REALTIME_STREAMS_S2_BASIN: trigger-realtime
+      REALTIME_STREAMS_S2_ENDPOINT: http://trigger-s2/v1
+      REALTIME_STREAMS_S2_SKIP_ACCESS_TOKENS: 'true'
+      DATABASE_URL: postgresql://postgres:${TRIGGER_POSTGRES_PASSWORD}@trigger-postgres:5432/main?schema=public&sslmode=disable
+      DIRECT_URL: postgresql://postgres:${TRIGGER_POSTGRES_PASSWORD}@trigger-postgres:5432/main?schema=public&sslmode=disable
+      SESSION_SECRET: ${TRIGGER_SESSION_SECRET}
+      MAGIC_LINK_SECRET: ${TRIGGER_MAGIC_LINK_SECRET}
+      ENCRYPTION_KEY: ${TRIGGER_ENCRYPTION_KEY}
+      PROVIDER_SECRET: ${TRIGGER_PROVIDER_SECRET}
+      COORDINATOR_SECRET: ${TRIGGER_COORDINATOR_SECRET}
+      MANAGED_WORKER_SECRET: ${TRIGGER_MANAGED_WORKER_SECRET}
+      REDIS_HOST: trigger-redis
+      REDIS_PORT: '6379'
+      REDIS_TLS_DISABLED: 'true'
+      DEV_OTEL_EXPORTER_OTLP_ENDPOINT: http://trigger-webapp:3000/otel
+      OBJECT_STORE_BASE_URL: http://trigger-minio:9000
+      OBJECT_STORE_ACCESS_KEY_ID: admin
+      OBJECT_STORE_SECRET_ACCESS_KEY: ${TRIGGER_OBJECT_STORE_SECRET}
+      NODE_MAX_OLD_SPACE_SIZE: '1536'
+      TRIGGER_BOOTSTRAP_ENABLED: '1'
+      TRIGGER_BOOTSTRAP_WORKER_GROUP_NAME: us-east-1
+      TRIGGER_BOOTSTRAP_WORKER_TOKEN_PATH: /home/node/shared/worker_token
+      CLICKHOUSE_URL: http://default:${TRIGGER_CLICKHOUSE_PASSWORD}@trigger-clickhouse:8123?secure=false
+      RUN_REPLICATION_ENABLED: '1'
+      RUN_REPLICATION_CLICKHOUSE_URL: http://default:${TRIGGER_CLICKHOUSE_PASSWORD}@trigger-clickhouse:8123
+      INTERNAL_OTEL_TRACE_LOGGING_ENABLED: '0'
+  trigger-bootstrap:
+    image: postgres:14-alpine
+    restart: on-failure
+    entrypoint:
+    - /bin/sh
+    - /cfg/trigger-bootstrap.sh
+    environment:
+      PGHOST: trigger-postgres
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: main
+      PGPASSWORD: ${TRIGGER_POSTGRES_PASSWORD}
+      TRIGGER_BOOTSTRAP_EMAIL: admin@hackerai.local
+      TRIGGER_BOOTSTRAP_PROJECT_NAME: HackerAI Agent
+      TRIGGER_BOOTSTRAP_ENV: DEVELOPMENT
+      TRIGGER_CREDENTIALS_FILE: /run/trigger/credentials.env
+    volumes:
+    - cfg-scripts:/cfg:ro
+    - trigger-credentials:/run/trigger
+  trigger-cli-token:
+    image: ghcr.io/triggerdotdev/trigger.dev:latest
+    restart: on-failure
+    user: root
+    entrypoint:
+    - node
+    - /cfg/trigger-cli-token.js
+    environment:
+      DATABASE_URL: postgresql://postgres:${TRIGGER_POSTGRES_PASSWORD}@trigger-postgres:5432/main
+      ENCRYPTION_KEY: ${TRIGGER_ENCRYPTION_KEY}
+      TRIGGER_CLI_TOKEN: ${TRIGGER_CLI_TOKEN}
+      TRIGGER_BOOTSTRAP_EMAIL: admin@hackerai.local
+    volumes:
+    - cfg-scripts:/cfg:ro
+  trigger-postgres:
+    image: postgres:14-alpine
+    restart: unless-stopped
+    command:
+    - postgres
+    - -c
+    - wal_level=logical
+    - -c
+    - shared_buffers=128MB
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${TRIGGER_POSTGRES_PASSWORD}
+      POSTGRES_DB: main
+    volumes:
+    - trigger-postgres-data:/var/lib/postgresql/data
+  trigger-redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+    - trigger-redis-data:/data
+  trigger-electric:
+    image: electricsql/electric:1.2.4
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://postgres:${TRIGGER_POSTGRES_PASSWORD}@trigger-postgres:5432/main?schema=public&sslmode=disable
+      ELECTRIC_INSECURE: 'true'
+      ELECTRIC_USAGE_REPORTING: 'false'
+  trigger-clickhouse:
+    image: clickhouse/clickhouse-server:26.2
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_USER: default
+      CLICKHOUSE_PASSWORD: ${TRIGGER_CLICKHOUSE_PASSWORD}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: '1'
+    volumes:
+    - trigger-clickhouse-data:/var/lib/clickhouse
+    - cfg-ch-config:/etc/clickhouse-server/config.d
+    mem_limit: 1g
+  trigger-minio:
+    image: bitnamilegacy/minio:latest
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: admin
+      MINIO_ROOT_PASSWORD: ${TRIGGER_OBJECT_STORE_SECRET}
+      MINIO_DEFAULT_BUCKETS: packets
+      MINIO_BROWSER: 'off'
+    volumes:
+    - trigger-minio-data:/bitnami/minio/data
+  trigger-s2:
+    image: ghcr.io/s2-streamstore/s2:latest@sha256:d6ded5ca7dd619fa7c946f06e39a98f9c95c6883c8bb884e5eaa129f232c920c
+    restart: unless-stopped
+    command:
+    - lite
+    - --init-file
+    - /config/s2-spec.json
+    - --local-root
+    - /data
+    user: '0:0'
+    volumes:
+    - cfg-s2:/config:ro
+    - trigger-s2-data:/data
 volumes:
   postgres-data: {}
   convex-data: {}
@@ -158,3 +332,13 @@ volumes:
   garage-data: {}
   cache-data: {}
   cfg-garage: {}
+  cfg-scripts: {}
+  cfg-ch-config: {}
+  cfg-s2: {}
+  trigger-credentials: {}
+  trigger-shared: {}
+  trigger-postgres-data: {}
+  trigger-redis-data: {}
+  trigger-clickhouse-data: {}
+  trigger-minio-data: {}
+  trigger-s2-data: {}

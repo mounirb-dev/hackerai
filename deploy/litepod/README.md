@@ -1,8 +1,17 @@
 # HackerAI on Litepod
 
-`litepod-compose.yml` (repo root) is the working **core** stack. It does not include Trigger.dev or the
-Docker sandbox, so Agent runs do not work there. `full-stack.experimental.yml` is the unfinished full
-stack and does not deploy as is.
+`litepod-compose.yml` (repo root) is the working stack: app, data services and Trigger.dev with the
+worker running `trigger dev` (no supervisor, registry or Docker socket needed; not meant by Trigger for
+production use). `full-stack.experimental.yml` does not deploy.
+
+## Sandbox and Trigger
+
+1. On the host run `sandbox-docker-host.sh` as root and build the sandbox image as `hk-docker`.
+2. Deploy, then read `TRIGGER_PROJECT_ID` / `TRIGGER_SECRET_KEY` from the `trigger-credentials` volume,
+   set them as variables in Litepod and redeploy.
+3. Trigger variables: `TRIGGER_{POSTGRES,CLICKHOUSE}_PASSWORD`, `TRIGGER_OBJECT_STORE_SECRET`,
+   `TRIGGER_{SESSION,MAGIC_LINK,PROVIDER,COORDINATOR,MANAGED_WORKER}_SECRET`,
+   `TRIGGER_ENCRYPTION_KEY` (32 chars), `TRIGGER_CLI_TOKEN` (`tr_pat_` + hex).
 
 ## Deploy
 
