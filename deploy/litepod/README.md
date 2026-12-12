@@ -1,25 +1,24 @@
-# Deploy HackerAI on Litepod
+# HackerAI on Litepod
 
-Same stack as `deploy/dokploy`, adapted for Litepod (`litepod-compose.yml` at the repo root mirrors the Dokploy compose;
-`env.template` replaces `template.toml`).
-
-What changes vs Dokploy:
-
-- **No host `docker.sock`.** Litepod only accepts named volumes, so `docker-proxy` and
-  `trigger-docker-proxy` are replaced by one rootless `quay.io/podman/stable` service called `docker-proxy`.
-  Per-user sandboxes and Trigger task runners run inside it, isolated from the Litepod host.
-  Never expose port 2375.
-- Images are pulled from `ghcr.io/mounirb-dev/hackerai-{app,setup}:latest` (built by the
-  `build-images` workflow, arm64). Make both packages public or add registry credentials in Litepod.
-- One default network; Trigger runners use the nested Podman host network to resolve compose service names.
-- Bundled Ollama removed: set `OLLAMA_BASE_URL` / `OLLAMA_API_KEY` to a remote Ollama.
+`litepod-compose.yml` (repo root) is the working **core** stack. It does not include Trigger.dev or the
+Docker sandbox, so Agent runs do not work there. `full-stack.experimental.yml` is the unfinished full
+stack and does not deploy as is.
 
 ## Deploy
 
-1. Create the five hostnames in `env.template` (all pointing at the Litepod host).
-2. Litepod `deploy_compose` (the git+compose mode of Litepod resolves nested paths wrongly, hence the root file; service names `app` is reserved, so it is `web`): `compose` = `litepod-compose.yml`, `env` = `env.template`,
-   `port` = 3000, `host` = the app hostname. Then add the other domains:
-   `convex:3210`, `garage:3900`, `centrifugo:8000`, `trigger-webapp:3000`.
-3. Wait for `setup` and `sandbox-image` to exit 0, open the app, sign up at `/auth/sign-up`, then set
-   `AUTH_ALLOW_SIGNUPS=false` and redeploy.
-4. Deploy the Trigger tasks as described in `deploy/dokploy/README.md` (Limitations).
+1. Litepod `deploy_compose` with `litepod-compose.yml` and the variables of `env.template`
+   (`host` = app domain, `port` = 3000).
+2. Add domains: `cvx.*` -> 3210, `s3-*` -> 3900, `ws-*` -> 8000, then **redeploy** (routes of new
+   domains return 502 until the next deploy).
+3. Create your account at `/auth/sign-up`, then set `AUTH_ALLOW_SIGNUPS=false` and redeploy.
+
+## Litepod / podman-compose pitfalls found
+
+1. `restart: 'no'` is rewritten to `restart: no`, which YAML reads as `False`. Podman refuses to create
+   the container and podman-compose waits for it until the 30 minute timeout. Omit `restart` for one-shots.
+2. `${VAR:-default}` is not interpolated in the git/compose mode: the literal text reaches the container.
+3. Top-level `configs:` are not mounted. Write files from an init container into named volumes.
+4. Host `docker.sock` and `privileged` are refused.
+5. Service name `app` is reserved.
+6. A new release is refused while the public service declares volumes and an old runtime exists.
+7. Deleting an application can leave containers and hung `podman-compose` processes on the server.
