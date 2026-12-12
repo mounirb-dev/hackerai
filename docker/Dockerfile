@@ -149,7 +149,7 @@ RUN sh /tmp/install_brotli.sh && rm /tmp/install_brotli.sh
 # Debian, Node.js and Go release checksums before installing these fixed builds.
 RUN set -eux; \
     curl --fail --silent --show-error --location --retry 3 \
-      https://deb.debian.org/debian/pool/main/c/ca-certificates/ca-certificates_20260816+nmu1_all.deb \
+      https://snapshot.debian.org/file/18bf4bafd84cb3ff17a4ad492fb61dad8838554f \
       -o /tmp/ca-certificates.deb; \
     echo '14a35850411e3a26ac4802638ccafe437dae4c79a1d10b3a264d1a404a286305 */tmp/ca-certificates.deb' | sha256sum -c -; \
     dpkg -i /tmp/ca-certificates.deb; \
